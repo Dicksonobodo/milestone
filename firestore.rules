@@ -1,0 +1,59 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+
+    // User profiles
+    match /users/{uid} {
+      // Users may create their own profile during registration, and read/update it.
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role == "user";
+
+      allow read: if isOwner(uid) || isAdmin();
+
+      // Users may update their own profile, but cannot assign an admin role or
+      // create/modify a withdrawal PIN.
+      allow update: if (isOwner(uid)
+        && request.resource.data.role == resource.data.role
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          "withdrawalPin",
+          "withdrawalPinActive",
+          "withdrawalMessageType"
+        ])) || isAdmin();
+
+      allow delete: if isAdmin();
+
+      // Transaction history
+      match /transactions/{txnId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if isOwner(uid) || isAdmin();
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // Withdrawal and global app settings
+    match /appSettings/{settingId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Default deny: no other collections are publicly accessible.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

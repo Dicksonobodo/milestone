@@ -1,22 +1,25 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getAllUsers, fundUserAccount, upgradeToTier2, deleteUserDoc } from "../../firebase/firestore";
 import { useAuth } from "../../hooks/useAuth";
-import { Search, CheckCircle, ChevronDown, ArrowUpCircle, Users, Trash2, AlertTriangle } from "lucide-react";
+import { Search, CheckCircle, ArrowUpCircle, Users, Trash2, AlertTriangle, RefreshCw } from "lucide-react";
 
 const QUICK_AMOUNTS = [100, 500, 1000, 5000];
 
 const FundUserForm = () => {
   const { currentUser } = useAuth();
   const [users, setUsers] = useState([]);
+  const [usersLoaded, setUsersLoaded] = useState(false);
   const [selectedUid, setSelectedUid] = useState("");
+  const [userSearch, setUserSearch] = useState("");
   const [amount, setAmount] = useState("");
   const [loading, setLoading] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [fetching, setFetching] = useState(false);
+  const [fetching, setFetching] = useState(true);
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   const card = {
     background: "#fff", borderRadius: 20,
@@ -29,12 +32,36 @@ const FundUserForm = () => {
     display: "block", marginBottom: 8,
   };
 
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     setFetching(true);
-    const all = await getAllUsers();
-    setUsers(all.filter((u) => u.role !== "admin"));
-    setFetching(false);
-  };
+    setLoadError("");
+    try {
+      const all = await getAllUsers();
+      setUsers(all.filter((u) => u.role !== "admin"));
+      setUsersLoaded(true);
+    } catch (fetchError) {
+      setLoadError(fetchError.message || "Impossibile caricare gli utenti.");
+    } finally {
+      setFetching(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getAllUsers()
+      .then((all) => {
+        if (!active) return;
+        setUsers(all.filter((user) => user.role !== "admin"));
+        setUsersLoaded(true);
+      })
+      .catch((fetchError) => {
+        if (active) setLoadError(fetchError.message || "Impossibile caricare gli utenti.");
+      })
+      .finally(() => {
+        if (active) setFetching(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   const handleFund = async () => {
     if (!selectedUid) return setError("Seleziona un utente.");
@@ -76,7 +103,7 @@ const FundUserForm = () => {
   };
 
   // ── empty state ────────────────────────────────────────────────────────────
-  if (users.length === 0) {
+  if (!usersLoaded) {
     return (
       <div style={{ ...card, textAlign: "center", padding: "40px 20px" }}>
         <div style={{
@@ -86,9 +113,11 @@ const FundUserForm = () => {
         }}>
           <Users size={24} color="#4f46e5" />
         </div>
-        <p style={{ fontSize: 14, fontWeight: 700, color: "#111827", margin: "0 0 4px" }}>Carica utenti</p>
+        <p style={{ fontSize: 14, fontWeight: 700, color: "#111827", margin: "0 0 4px" }}>
+          {fetching ? "Caricamento utenti" : "Non è stato possibile caricare gli utenti"}
+        </p>
         <p style={{ fontSize: 12, color: "#9ca3af", margin: "0 0 20px", lineHeight: 1.6 }}>
-          Recupera tutti gli account utente per finanziarli, aggiornarli o rimuoverli
+          {loadError || "Recupera gli account per finanziarli, aggiornarli o gestirli."}
         </p>
         <button
           onClick={fetchUsers}
@@ -101,45 +130,91 @@ const FundUserForm = () => {
             cursor: fetching ? "not-allowed" : "pointer", fontFamily: "inherit",
           }}
         >
-          <Search size={15} />
-          {fetching ? "Caricamento..." : "Carica utenti"}
+          <RefreshCw size={15} />
+          {fetching ? "Caricamento..." : "Riprova"}
         </button>
       </div>
     );
   }
 
   const selectedUser = users.find((u) => u.uid === selectedUid);
+  const normalizedSearch = userSearch.trim().toLocaleLowerCase();
+  const filteredUsers = users.filter((user) => (
+    !normalizedSearch ||
+    [user.fullName, user.email, user.uid].some((value) =>
+      String(value || "").toLocaleLowerCase().includes(normalizedSearch)
+    )
+  )).slice(0, 6);
 
   return (
     <div>
 
       {/* ── USER SELECT ── */}
       <div style={card}>
-        <span style={label}>Seleziona utente</span>
-        <div style={{ position: "relative" }}>
-          <select
-            value={selectedUid}
-            onChange={(e) => { setSelectedUid(e.target.value); setShowDeleteConfirm(false); setError(""); }}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 10 }}>
+          <div>
+            <span style={label}>Seleziona utente</span>
+            <span style={{ fontSize: 11, color: "#9ca3af" }}>{users.length} account disponibili</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchUsers}
+            disabled={fetching}
+            aria-label="Aggiorna elenco utenti"
             style={{
-              width: "100%", boxSizing: "border-box",
-              height: 48, borderRadius: 12,
-              border: "1px solid #e5e7eb", background: "#f9fafb",
-              padding: "0 40px 0 14px",
-              fontSize: 14, fontWeight: 500,
-              color: selectedUid ? "#111827" : "#9ca3af",
-              outline: "none", fontFamily: "inherit",
-              appearance: "none", cursor: "pointer",
+              width: 36, height: 36, border: "1px solid #e5e7eb", borderRadius: 10,
+              background: "#fff", color: "#4f46e5", display: "inline-flex",
+              alignItems: "center", justifyContent: "center", cursor: fetching ? "default" : "pointer",
             }}
           >
-            <option value="">Scegli un utente...</option>
-            {users.map((u) => (
-              <option key={u.uid} value={u.uid}>
-                {u.fullName} — ${Number(u.balance || 0).toLocaleString()} · Tier {u.tier || 1}
-              </option>
-            ))}
-          </select>
-          <ChevronDown size={16} color="#9ca3af" style={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
+            <RefreshCw size={15} />
+          </button>
         </div>
+        <label className="admin-user-search">
+          <Search size={16} />
+          <input
+            type="search"
+            value={userSearch}
+            onChange={(event) => {
+              setUserSearch(event.target.value);
+              setSelectedUid("");
+              setShowDeleteConfirm(false);
+            }}
+            placeholder="Cerca per nome, email o ID..."
+            aria-label="Cerca utenti"
+          />
+        </label>
+
+        {userSearch.trim() && (
+          <div className="admin-user-list" aria-label="Risultati ricerca utenti">
+            {filteredUsers.length ? filteredUsers.map((user) => (
+              <button
+                type="button"
+                key={user.uid}
+                className={`admin-user-result${selectedUid === user.uid ? " is-selected" : ""}`}
+                onClick={() => {
+                  setSelectedUid(user.uid);
+                  setUserSearch(user.fullName || user.email || "");
+                  setShowDeleteConfirm(false);
+                  setError("");
+                }}
+              >
+                <span className="admin-user-avatar">
+                  {(user.fullName || user.email || "?").charAt(0).toUpperCase()}
+                </span>
+                <span className="admin-user-result__identity">
+                  <strong>{user.fullName || "Utente"}</strong>
+                  <small>{user.email || user.uid}</small>
+                </span>
+                <span className="admin-user-result__message">
+                  ${Number(user.balance || 0).toLocaleString()} · Tier {user.tier || 1}
+                </span>
+              </button>
+            )) : (
+              <p className="admin-user-list-note">Nessun utente corrisponde alla ricerca.</p>
+            )}
+          </div>
+        )}
 
         {/* selected user info pill */}
         {selectedUser && (
@@ -153,11 +228,11 @@ const FundUserForm = () => {
               display: "flex", alignItems: "center", justifyContent: "center",
               fontSize: 13, fontWeight: 700, color: "#4f46e5", flexShrink: 0,
             }}>
-              {selectedUser.fullName[0]}
+              {(selectedUser.fullName || selectedUser.email || "?").charAt(0).toUpperCase()}
             </div>
             <div style={{ flex: 1 }}>
-              <p style={{ fontSize: 13, fontWeight: 600, color: "#111827", margin: 0 }}>{selectedUser.fullName}</p>
-              <p style={{ fontSize: 11, color: "#9ca3af", margin: 0 }}>{selectedUser.email}</p>
+              <p style={{ fontSize: 13, fontWeight: 600, color: "#111827", margin: 0 }}>{selectedUser.fullName || "Utente"}</p>
+              <p style={{ fontSize: 11, color: "#9ca3af", margin: 0 }}>{selectedUser.email || selectedUser.uid}</p>
             </div>
             <div style={{
               fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 8,
@@ -168,6 +243,7 @@ const FundUserForm = () => {
             </div>
           </div>
         )}
+        {!users.length && <p className="admin-user-list-note">Non sono ancora presenti account utente.</p>}
       </div>
 
       {/* ── AMOUNT ── */}
