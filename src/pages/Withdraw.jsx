@@ -96,6 +96,7 @@ const Withdraw = () => {
   const [safePinError, setSafePinError] = useState("");
   const [safePinVerified, setSafePinVerified] = useState(false);
   const [messageAcknowledged, setMessageAcknowledged] = useState(false);
+  const [showInsufficientFundsModal, setShowInsufficientFundsModal] = useState(false);
   useEffect(() => {
     if (!currentUser?.uid) return undefined;
     return subscribeUserWithdrawalSettings(
@@ -143,9 +144,48 @@ const Withdraw = () => {
     setError("");
   };
 
+  // Checks that the amount and every required field of the selected method are
+  // filled in. Returns an error message, or "" when everything is complete.
+  const validateWithdrawalDetails = () => {
+    if (!/^\d+(\.\d{1,2})?$/.test(amount) || !Number.isFinite(amountValue) || amountValue <= 0) {
+      return "Inserisci un importo valido con massimo due decimali.";
+    }
+    if (methodId === "card") {
+      return cardFormRef.current?.validate() || "";
+    }
+    if (methodId === "bank" && !payoutDetails.bank.selectedBank && !payoutDetails.bank.manualEntry) {
+      return "Seleziona la tua banca dall'elenco o inserisci i dati manualmente.";
+    }
+    const requiredFields = methodId === "bank"
+      ? [
+        { name: "bankName", label: "Banca" },
+        { name: "country", label: "Paese" },
+        { name: "accountNumber", label: "Numero conto" },
+      ]
+      : selectedFields;
+    const missingField = requiredFields.find(
+      ({ name, required = true }) => required && !String(payoutDetails[methodId]?.[name] ?? "").trim()
+    );
+    if (missingField) {
+      return `Compila il campo "${missingField.label}".`;
+    }
+    return "";
+  };
+
   const handleWithdraw = async () => {
     setError("");
     setNotice("");
+    // All details for the chosen method must be complete before any
+    // admin-configured message (PIN, fee, minimum) is shown.
+    const detailsError = validateWithdrawalDetails();
+    if (detailsError) {
+      setError(detailsError);
+      return;
+    }
+    if (amountValue > balance) {
+      setShowInsufficientFundsModal(true);
+      return;
+    }
     if (activeWithdrawalMessage === "pin" && !safePinVerified) {
       setSafePin("");
       setSafePinError("");
@@ -167,10 +207,6 @@ const Withdraw = () => {
       setError("Per prelevare è necessario un account Tier 2. Contatta il supporto per richiedere l'aggiornamento.");
       return;
     }
-    if (!/^\d+(\.\d{1,2})?$/.test(amount) || !Number.isFinite(amountValue) || amountValue <= 0) {
-      setError("Inserisci un importo valido con massimo due decimali.");
-      return;
-    }
     if (activeWithdrawalMessage === "minimum" &&
         withdrawalSettings.minimumAmount > 0 &&
         amountValue < withdrawalSettings.minimumAmount) {
@@ -178,31 +214,8 @@ const Withdraw = () => {
       setShowBuildingModal(true);
       return;
     }
-    if (amountValue > balance) {
-      setError("L'importo supera il saldo disponibile.");
-      return;
-    }
     if (methodId === "card") {
-      const cardError = cardFormRef.current?.validate();
-      if (cardError) {
-        setError(cardError);
-        return;
-      }
       setError("Il prelievo con carta non è ancora collegato a un provider sicuro. Il numero della carta non è stato inviato.");
-      return;
-    }
-    const bankFields = methodId === "bank"
-      ? [
-        { name: "bankName", label: "Nome banca" },
-        { name: "country", label: "Paese" },
-        { name: "accountNumber", label: "Numero conto" },
-      ]
-      : selectedFields;
-    const missingField = bankFields.find(
-      ({ name, required = true }) => required && !payoutDetails[methodId][name].trim()
-    );
-    if (missingField) {
-      setError(`Compila il campo "${missingField.label}".`);
       return;
     }
     setLoading(true);
@@ -556,6 +569,36 @@ const Withdraw = () => {
               Per prelevare i tuoi fondi o per qualsiasi domanda, contatta il nostro supporto.
             </p>
           )}
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={showInsufficientFundsModal}
+        onClose={() => setShowInsufficientFundsModal(false)}
+        title="Fondi insufficienti"
+        actionLabel="Modifica importo"
+        onAction={() => {
+          setShowInsufficientFundsModal(false);
+          requestAnimationFrame(() => document.getElementById("withdrawal-amount")?.focus());
+        }}
+      >
+        <div className="flex flex-col items-center text-center gap-3">
+          <span className="w-12 h-12 flex items-center justify-center rounded-full bg-red-50 text-red-600">
+            <Wallet size={22} />
+          </span>
+          <p className="text-sm text-gray-600 leading-relaxed">
+            L&apos;importo richiesto supera il saldo disponibile sul tuo conto.
+          </p>
+          <div className="w-full rounded-xl bg-gray-50 px-4 py-3 text-sm">
+            <div className="flex justify-between py-1">
+              <span className="text-gray-500">Importo richiesto</span>
+              <strong className="text-gray-900">{formatCurrency(amountValue)}</strong>
+            </div>
+            <div className="flex justify-between py-1">
+              <span className="text-gray-500">Saldo disponibile</span>
+              <strong className="text-gray-900">{formatCurrency(balance)}</strong>
+            </div>
+          </div>
         </div>
       </Modal>
 
