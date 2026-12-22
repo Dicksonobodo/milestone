@@ -1,10 +1,10 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { Home, CreditCard, ArrowLeftRight, User, MessageCircle } from "lucide-react";
+import { Home, ArrowUpCircle, ArrowLeftRight, User, MessageCircle } from "lucide-react";
 
 const tabs = [
   { to: "/dashboard", icon: Home, label: "Home" },
   { to: "/transfer", icon: ArrowLeftRight, label: "Trasferisci" },
-  { to: "/withdraw", icon: CreditCard, label: "Carte" },
+  { to: "/withdraw", icon: ArrowUpCircle, label: "Preleva" },
   { to: "/support", icon: MessageCircle, label: "Supporto" },
   { to: "/profile", icon: User, label: "Profilo" },
 ];
