@@ -403,7 +403,8 @@
   z-index: 40;
   bottom: max(12px, env(safe-area-inset-bottom));
   left: 12px;
-  right: 12px;
+  /* Leave room on the right for the Smartsupp chat bubble */
+  right: 84px;
   display: flex;
   max-width: 540px;
   min-height: 64px;
@@ -1325,7 +1326,7 @@
 
   .bottom-nav {
     left: 8px;
-    right: 8px;
+    right: 76px;
     padding-inline: 4px;
   }
 
