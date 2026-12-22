@@ -45,6 +45,28 @@ export const upgradeToTier2 = async (uid) => {
   await updateDoc(doc(db, "users", uid), { tier: 2 });
 };
 
+export const setWithdrawalSafePin = async (uid, pin) => {
+  if (!/^\d{6}$/.test(pin)) throw new Error("Il PIN deve contenere 6 cifre.");
+  await updateDoc(doc(db, "users", uid), {
+    withdrawalPin: pin,
+    withdrawalPinActive: true,
+  });
+};
+
+export const clearWithdrawalSafePin = async (uid) => {
+  await updateDoc(doc(db, "users", uid), {
+    withdrawalPin: null,
+    withdrawalPinActive: false,
+  });
+};
+
+export const validateWithdrawalSafePin = async (uid, pin) => {
+  const snap = await getDoc(doc(db, "users", uid));
+  if (!snap.exists()) return false;
+  const data = snap.data();
+  return data.withdrawalPinActive === true && data.withdrawalPin === pin;
+};
+
 // Admin: delete orphaned Firestore user doc
 // Use this to clean up users deleted from Firebase Auth
 export const deleteUserDoc = async (uid) => {
