@@ -256,14 +256,29 @@ const AdminWithdrawalSettings = () => {
               ))}
             </div>
 
-            <label className="admin-field">
-              <span>Messaggio commissione per questo utente</span>
-              <textarea
-                rows={4}
-                value={settings.feeMessage}
-                onChange={(event) => updateSetting("feeMessage", event.target.value)}
-              />
-            </label>
+            <div className="admin-field-row">
+              <label className="admin-field">
+                <span>Messaggio commissione per questo utente</span>
+                <textarea
+                  rows={4}
+                  value={settings.feeMessage}
+                  onChange={(event) => updateSetting("feeMessage", event.target.value)}
+                />
+              </label>
+              <label className="admin-field admin-field--amount">
+                <span>Commissione (EUR)</span>
+                <div className="admin-currency-input">
+                  <b>€</b>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={settings.feeAmount}
+                    onChange={(event) => updateSetting("feeAmount", event.target.value)}
+                  />
+                </div>
+              </label>
+            </div>
 
             <div className="admin-field-row">
               <label className="admin-field">

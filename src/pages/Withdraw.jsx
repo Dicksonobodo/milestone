@@ -74,12 +74,10 @@ const formatCurrency = (value) =>
   }).format(Number(value) || 0);
 
 const formatEuro = (value) =>
-  new Intl.NumberFormat("it-IT", {
-    style: "currency",
-    currency: "EUR",
+  `€ ${new Intl.NumberFormat("it-IT", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(Number(value) || 0);
+  }).format(Number(value) || 0)}`;
 
 const Withdraw = () => {
   const navigate = useNavigate();
@@ -266,7 +264,9 @@ const Withdraw = () => {
     ? `Importo minimo per il prelievo: ${formatEuro(withdrawalSettings.minimumAmount)}`
     : activeWithdrawalMessage === "pin"
       ? safePinVerified ? "PIN verificato" : "Verifica PIN sicuro"
-      : "È prevista una commissione per l'elaborazione del prelievo";
+      : withdrawalSettings.feeAmount > 0
+        ? `Commissione di prelievo: ${formatEuro(withdrawalSettings.feeAmount)}`
+        : "È prevista una commissione per l'elaborazione del prelievo";
 
   const modalMessage = activeWithdrawalMessage === "minimum"
     ? withdrawalSettings.minimumAmountMessage
@@ -460,7 +460,13 @@ const Withdraw = () => {
           </div>
           <div>
             <span>Commissione</span>
-            <strong>{selectedMethod.fee === null ? "Da definire" : formatCurrency(selectedMethod.fee)}</strong>
+            <strong>
+              {withdrawalSettings.feeAmount > 0
+                ? formatEuro(withdrawalSettings.feeAmount)
+                : selectedMethod.fee === null
+                  ? "Da definire"
+                  : formatCurrency(selectedMethod.fee)}
+            </strong>
           </div>
           <div>
             <span>Tempo stimato</span>

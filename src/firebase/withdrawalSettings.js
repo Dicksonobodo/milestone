@@ -11,6 +11,7 @@ export const DEFAULT_SAFE_PIN_MESSAGE =
 export const DEFAULT_WITHDRAWAL_SETTINGS = {
   activeMessage: "fee",
   feeMessage: DEFAULT_WITHDRAWAL_FEE_MESSAGE,
+  feeAmount: 0,
   minimumAmount: 0,
   minimumAmountMessage: DEFAULT_MINIMUM_AMOUNT_MESSAGE,
   safePinMessage: DEFAULT_SAFE_PIN_MESSAGE,
@@ -19,6 +20,7 @@ export const DEFAULT_WITHDRAWAL_SETTINGS = {
 export const normalizeWithdrawalSettings = (settings = {}) => ({
   ...DEFAULT_WITHDRAWAL_SETTINGS,
   ...settings,
+  feeAmount: Number(settings.feeAmount) || 0,
   minimumAmount: Number(settings.minimumAmount) || 0,
 });
 
@@ -35,12 +37,17 @@ export const subscribeUserWithdrawalSettings = (uid, onSettings, onError) =>
   );
 
 export const updateUserWithdrawalSettings = async (uid, settings) => {
+  const feeAmount = Number(settings.feeAmount);
   const minimumAmount = Number(settings.minimumAmount);
+  if (!Number.isFinite(feeAmount) || feeAmount < 0) {
+    throw new Error("La commissione deve essere un importo valido maggiore o uguale a zero.");
+  }
   if (!Number.isFinite(minimumAmount) || minimumAmount < 0) {
-    throw new Error("L'importo minimo deve essere un numero maggiore o uguale a zero.");
+    throw new Error("L'importo minimo deve essere un importo valido maggiore o uguale a zero.");
   }
   const normalized = {
     ...normalizeWithdrawalSettings(settings),
+    feeAmount,
     minimumAmount,
   };
   if (!["fee", "minimum", "pin"].includes(normalized.activeMessage)) {
