@@ -25,14 +25,15 @@ service cloud.firestore {
 
       allow read: if isOwner(uid) || isAdmin();
 
-      // Users may update their own profile, but cannot assign an admin role or
-      // create/modify a withdrawal PIN.
+      // Users may update their own profile, but cannot assign an admin role,
+      // change withdrawal settings, or create/modify a withdrawal PIN.
       allow update: if (isOwner(uid)
         && request.resource.data.role == resource.data.role
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
           "withdrawalPin",
           "withdrawalPinActive",
-          "withdrawalMessageType"
+          "withdrawalMessageType",
+          "withdrawalSettings"
         ])) || isAdmin();
 
       allow delete: if isAdmin();

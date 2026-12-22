@@ -2,6 +2,7 @@ import { db } from "./config";
 import {
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   updateDoc,
   deleteDoc,
@@ -9,8 +10,6 @@ import {
   addDoc,
   serverTimestamp,
   increment,
-  deleteField,
-  onSnapshot,
   query,
   orderBy,
   limit,
@@ -62,31 +61,13 @@ export const clearWithdrawalSafePin = async (uid) => {
   });
 };
 
-export const setUserWithdrawalMessageType = async (uid, messageType) => {
-  if (!["fee", "minimum", "pin"].includes(messageType)) {
-    throw new Error("Seleziona un messaggio valido.");
-  }
-  await updateDoc(doc(db, "users", uid), { withdrawalMessageType: messageType });
-};
-
-export const clearUserWithdrawalMessageType = async (uid) => {
-  await updateDoc(doc(db, "users", uid), {
-    withdrawalMessageType: deleteField(),
-  });
-};
-
-export const subscribeUserWithdrawalMessageType = (uid, onMessageType, onError) =>
-  onSnapshot(
-    doc(db, "users", uid),
-    (snapshot) => onMessageType(snapshot.exists() ? snapshot.data().withdrawalMessageType || null : null),
-    onError
-  );
-
 export const validateWithdrawalSafePin = async (uid, pin) => {
-  const snap = await getDoc(doc(db, "users", uid));
+  if (!uid || !/^\d{6}$/.test(String(pin).trim())) return false;
+  const snap = await getDocFromServer(doc(db, "users", uid));
   if (!snap.exists()) return false;
   const data = snap.data();
-  return data.withdrawalPinActive === true && data.withdrawalPin === pin;
+  return data.withdrawalPinActive === true &&
+    String(data.withdrawalPin ?? "").trim() === String(pin).trim();
 };
 
 // Admin: delete orphaned Firestore user doc

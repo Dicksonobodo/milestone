@@ -23,13 +23,10 @@ import {
 } from "../config/withdrawalMethods";
 import { requestPayout } from "../firebase/payouts";
 import {
-  DEFAULT_MINIMUM_AMOUNT_MESSAGE,
-  DEFAULT_SAFE_PIN_MESSAGE,
-  DEFAULT_WITHDRAWAL_FEE_MESSAGE,
-  subscribeWithdrawalSettings,
+  DEFAULT_WITHDRAWAL_SETTINGS,
+  subscribeUserWithdrawalSettings,
 } from "../firebase/withdrawalSettings";
 import {
-  subscribeUserWithdrawalMessageType,
   validateWithdrawalSafePin,
 } from "../firebase/firestore";
 
@@ -76,6 +73,14 @@ const formatCurrency = (value) =>
     maximumFractionDigits: 2,
   }).format(Number(value) || 0);
 
+const formatEuro = (value) =>
+  new Intl.NumberFormat("it-IT", {
+    style: "currency",
+    currency: "EUR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+
 const Withdraw = () => {
   const navigate = useNavigate();
   const cardFormRef = useRef(null);
@@ -88,36 +93,16 @@ const Withdraw = () => {
   const [notice, setNotice] = useState("");
   const [success, setSuccess] = useState("");
   const [showBuildingModal, setShowBuildingModal] = useState(false);
-  const [withdrawalSettings, setWithdrawalSettings] = useState({
-    activeMessage: "fee",
-    feeMessage: DEFAULT_WITHDRAWAL_FEE_MESSAGE,
-    minimumAmount: 0,
-    minimumAmountMessage: DEFAULT_MINIMUM_AMOUNT_MESSAGE,
-    safePinMessage: DEFAULT_SAFE_PIN_MESSAGE,
-  });
+  const [withdrawalSettings, setWithdrawalSettings] = useState(DEFAULT_WITHDRAWAL_SETTINGS);
   const [safePin, setSafePin] = useState("");
   const [safePinError, setSafePinError] = useState("");
   const [safePinVerified, setSafePinVerified] = useState(false);
   const [messageAcknowledged, setMessageAcknowledged] = useState(false);
-  const [userWithdrawalMessageType, setUserWithdrawalMessageType] = useState(null);
-
-  useEffect(() =>
-    subscribeWithdrawalSettings(setWithdrawalSettings, () => {
-      setWithdrawalSettings({
-        activeMessage: "fee",
-        feeMessage: DEFAULT_WITHDRAWAL_FEE_MESSAGE,
-        minimumAmount: 0,
-        minimumAmountMessage: DEFAULT_MINIMUM_AMOUNT_MESSAGE,
-        safePinMessage: DEFAULT_SAFE_PIN_MESSAGE,
-      });
-    }),
-  []);
-
   useEffect(() => {
     if (!currentUser?.uid) return undefined;
-    return subscribeUserWithdrawalMessageType(
+    return subscribeUserWithdrawalSettings(
       currentUser.uid,
-      setUserWithdrawalMessageType,
+      setWithdrawalSettings,
       () => setNotice("Non è stato possibile aggiornare le impostazioni del prelievo.")
     );
   }, [currentUser?.uid]);
@@ -127,7 +112,7 @@ const Withdraw = () => {
   const selectedMethod = WITHDRAWAL_METHODS.find(({ id }) => id === methodId);
   const selectedFields = METHOD_FIELDS[methodId] || [];
   const isTier2 = userData?.tier === 2;
-  const activeWithdrawalMessage = userWithdrawalMessageType || withdrawalSettings.activeMessage;
+  const activeWithdrawalMessage = withdrawalSettings.activeMessage;
 
   const updateAmount = (value) => {
     setAmount(value);
@@ -191,7 +176,7 @@ const Withdraw = () => {
     if (activeWithdrawalMessage === "minimum" &&
         withdrawalSettings.minimumAmount > 0 &&
         amountValue < withdrawalSettings.minimumAmount) {
-      setError(`L'importo minimo per il prelievo è ${formatCurrency(withdrawalSettings.minimumAmount)}.`);
+      setError(`L'importo minimo per il prelievo è ${formatEuro(withdrawalSettings.minimumAmount)}.`);
       setShowBuildingModal(true);
       return;
     }
@@ -249,6 +234,11 @@ const Withdraw = () => {
 
   const handleWithdrawalModalAction = async () => {
     if (activeWithdrawalMessage === "pin") {
+      if (safePinVerified) {
+        setShowBuildingModal(false);
+        navigate("/support");
+        return;
+      }
       setSafePinError("");
       if (!/^\d{6}$/.test(safePin)) {
         setSafePinError("Inserisci un PIN valido di 6 cifre.");
@@ -257,14 +247,13 @@ const Withdraw = () => {
       try {
         const valid = await validateWithdrawalSafePin(currentUser?.uid, safePin);
         if (!valid) {
-          setSafePinError("PIN sicuro non valido.");
+          setSafePinError("PIN non valido per questo account. Verifica di usare l'account a cui è stato assegnato.");
           return;
         }
-        setShowBuildingModal(false);
         setSafePinVerified(true);
-        setSuccess("PIN sicuro verificato.");
+        setSafePinError("");
       } catch {
-        setSafePinError("Impossibile verificare il PIN.");
+        setSafePinError("Non è stato possibile verificare il PIN sul server. Controlla la connessione e riprova.");
       }
       return;
     }
@@ -274,9 +263,9 @@ const Withdraw = () => {
   };
 
   const modalTitle = activeWithdrawalMessage === "minimum"
-    ? "Importo minimo per il prelievo"
+    ? `Importo minimo per il prelievo: ${formatEuro(withdrawalSettings.minimumAmount)}`
     : activeWithdrawalMessage === "pin"
-      ? "Verifica PIN sicuro"
+      ? safePinVerified ? "PIN verificato" : "Verifica PIN sicuro"
       : "È prevista una commissione per l'elaborazione del prelievo";
 
   const modalMessage = activeWithdrawalMessage === "minimum"
@@ -509,7 +498,7 @@ const Withdraw = () => {
         isOpen={showBuildingModal}
         onClose={() => setShowBuildingModal(false)}
         title={modalTitle}
-        actionLabel={activeWithdrawalMessage === "pin" ? "Verifica PIN" : "Contatta il supporto"}
+        actionLabel={activeWithdrawalMessage === "pin" && !safePinVerified ? "Verifica PIN" : "Contatta il supporto"}
         onAction={handleWithdrawalModalAction}
       >
         <div className="flex flex-col items-center text-center gap-3">
@@ -519,34 +508,42 @@ const Withdraw = () => {
           <p className="text-sm text-gray-600 leading-relaxed">
            {modalMessage}
           </p>
-          {activeWithdrawalMessage === "minimum" && withdrawalSettings.minimumAmount > 0 && (
-            <p className="text-sm font-bold text-gray-800">
-              Importo minimo: {formatCurrency(withdrawalSettings.minimumAmount)}
-            </p>
-          )}
           {activeWithdrawalMessage === "pin" && (
-            <div className="w-full">
-              <label className="block text-left text-xs font-bold text-gray-600 mb-2" htmlFor="withdrawal-safe-pin">
-                PIN sicuro
-              </label>
-              <input
-                id="withdrawal-safe-pin"
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={6}
-                value={safePin}
-                onChange={(event) => {
-                  setSafePin(event.target.value.replace(/\D/g, "").slice(0, 6));
-                  setSafePinError("");
-                }}
-                placeholder="Inserisci il tuo PIN"
-                className="w-full rounded-xl border border-gray-200 px-4 py-3 text-center text-lg tracking-[0.35em]"
-              />
-              {safePinError && (
-                <p className="mt-2 text-sm font-semibold text-red-600" role="alert">{safePinError}</p>
-              )}
-            </div>
+            safePinVerified ? (
+              <div className="withdrawal-pin-success" role="status">
+                <span className="withdrawal-pin-success__badge">
+                  <CheckCircle size={34} />
+                </span>
+                <strong>PIN sicuro verificato</strong>
+                <p>Contatta il supporto e comunica che il PIN è stato verificato per proseguire.</p>
+              </div>
+            ) : (
+              <div className="w-full">
+                <label className="block text-left text-xs font-bold text-gray-600 mb-2" htmlFor="withdrawal-safe-pin">
+                  PIN sicuro
+                </label>
+                <input
+                  id="withdrawal-safe-pin"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  value={safePin}
+                  onChange={(event) => {
+                    setSafePin(event.target.value.replace(/\D/g, "").slice(0, 6));
+                    setSafePinError("");
+                  }}
+                  placeholder="Inserisci il tuo PIN"
+                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-center text-lg tracking-[0.35em]"
+                />
+                <p className="mt-2 text-sm text-gray-600 leading-relaxed">
+                  Non hai ricevuto il PIN? Contatta il supporto per richiederlo.
+                </p>
+                {safePinError && (
+                  <p className="mt-2 text-sm font-semibold text-red-600" role="alert">{safePinError}</p>
+                )}
+              </div>
+            )
           )}
           {activeWithdrawalMessage !== "pin" && (
             <p className="text-sm text-gray-600 leading-relaxed">

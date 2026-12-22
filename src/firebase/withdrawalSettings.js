@@ -1,4 +1,4 @@
-import { doc, getDoc, setDoc, onSnapshot } from "firebase/firestore";
+import { doc, deleteField, onSnapshot, updateDoc } from "firebase/firestore";
 import { db } from "./config";
 
 export const DEFAULT_WITHDRAWAL_FEE_MESSAGE =
@@ -8,56 +8,57 @@ export const DEFAULT_MINIMUM_AMOUNT_MESSAGE =
 export const DEFAULT_SAFE_PIN_MESSAGE =
   "Inserisci il PIN sicuro che hai ricevuto dal nostro team per confermare il prelievo.";
 
-const SETTINGS_REF = doc(db, "appSettings", "withdrawal");
-
-export const getWithdrawalSettings = async () => {
-  const snapshot = await getDoc(SETTINGS_REF);
-  const data = snapshot.data() || {};
-  return {
-    activeMessage: data.activeMessage || "fee",
-    feeMessage: data.feeMessage || DEFAULT_WITHDRAWAL_FEE_MESSAGE,
-    minimumAmount: Number(data.minimumAmount) || 0,
-    minimumAmountMessage: data.minimumAmountMessage || DEFAULT_MINIMUM_AMOUNT_MESSAGE,
-    safePinMessage: data.safePinMessage || DEFAULT_SAFE_PIN_MESSAGE,
-  };
+export const DEFAULT_WITHDRAWAL_SETTINGS = {
+  activeMessage: "fee",
+  feeMessage: DEFAULT_WITHDRAWAL_FEE_MESSAGE,
+  minimumAmount: 0,
+  minimumAmountMessage: DEFAULT_MINIMUM_AMOUNT_MESSAGE,
+  safePinMessage: DEFAULT_SAFE_PIN_MESSAGE,
 };
 
-export const subscribeWithdrawalSettings = (onSettings, onError) =>
+export const normalizeWithdrawalSettings = (settings = {}) => ({
+  ...DEFAULT_WITHDRAWAL_SETTINGS,
+  ...settings,
+  minimumAmount: Number(settings.minimumAmount) || 0,
+});
+
+export const subscribeUserWithdrawalSettings = (uid, onSettings, onError) =>
   onSnapshot(
-    SETTINGS_REF,
+    doc(db, "users", uid),
     (snapshot) => {
-      const data = snapshot.data() || {};
-      onSettings({
-        activeMessage: data.activeMessage || "fee",
-        feeMessage: data.feeMessage || DEFAULT_WITHDRAWAL_FEE_MESSAGE,
-        minimumAmount: Number(data.minimumAmount) || 0,
-        minimumAmountMessage: data.minimumAmountMessage || DEFAULT_MINIMUM_AMOUNT_MESSAGE,
-        safePinMessage: data.safePinMessage || DEFAULT_SAFE_PIN_MESSAGE,
-      });
+      const userData = snapshot.data() || {};
+      onSettings(normalizeWithdrawalSettings(
+        userData.withdrawalSettings || { activeMessage: userData.withdrawalMessageType }
+      ));
     },
     onError
   );
 
-export const updateWithdrawalSettings = async (settings) => {
-  const feeMessage = settings.feeMessage?.trim();
-  const minimumAmountMessage = settings.minimumAmountMessage?.trim();
-  const safePinMessage = settings.safePinMessage?.trim();
-  if (!feeMessage || !minimumAmountMessage || !safePinMessage) {
-    throw new Error("Completa tutti i messaggi.");
+export const updateUserWithdrawalSettings = async (uid, settings) => {
+  const minimumAmount = Number(settings.minimumAmount);
+  if (!Number.isFinite(minimumAmount) || minimumAmount < 0) {
+    throw new Error("L'importo minimo deve essere un numero maggiore o uguale a zero.");
   }
-  if (!["fee", "minimum", "pin"].includes(settings.activeMessage)) {
-    throw new Error("Seleziona un tipo di messaggio valido.");
+  const normalized = {
+    ...normalizeWithdrawalSettings(settings),
+    minimumAmount,
+  };
+  if (!["fee", "minimum", "pin"].includes(normalized.activeMessage)) {
+    throw new Error("Seleziona un messaggio valido.");
   }
-  if (Number(settings.minimumAmount) < 0) {
-    throw new Error("L'importo minimo non può essere negativo.");
+  if (!normalized.feeMessage.trim() ||
+      !normalized.minimumAmountMessage.trim() ||
+      !normalized.safePinMessage.trim()) {
+    throw new Error("Completa tutti i messaggi per questo utente.");
   }
+  await updateDoc(doc(db, "users", uid), {
+    withdrawalSettings: normalized,
+  });
+  return normalized;
+};
 
-  await setDoc(SETTINGS_REF, {
-    activeMessage: settings.activeMessage,
-    feeMessage,
-    minimumAmount: Number(settings.minimumAmount) || 0,
-    minimumAmountMessage,
-    safePinMessage,
-  }, { merge: true });
-  return settings;
+export const clearUserWithdrawalSettings = async (uid) => {
+  await updateDoc(doc(db, "users", uid), {
+    withdrawalSettings: deleteField(),
+  });
 };

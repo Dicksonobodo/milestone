@@ -1976,6 +1976,54 @@
   gap: 8px;
 }
 
+.withdrawal-pin-success {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0 2px;
+  text-align: center;
+}
+
+.withdrawal-pin-success__badge {
+  display: inline-flex;
+  width: 68px;
+  height: 68px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #ecfdf3;
+  color: #16a34a;
+  animation: withdrawal-pin-success-pop 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.withdrawal-pin-success strong {
+  color: #166534;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.withdrawal-pin-success p {
+  max-width: 310px;
+  margin: 0;
+  color: #626579;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+@keyframes withdrawal-pin-success-pop {
+  0% { opacity: 0; transform: scale(0.55); }
+  70% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .withdrawal-pin-success__badge {
+    animation: none;
+  }
+}
+
 .admin-pin-actions .admin-primary-button {
   flex: 1;
 }
